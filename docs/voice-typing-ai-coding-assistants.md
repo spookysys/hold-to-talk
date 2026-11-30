@@ -20,7 +20,7 @@ the system installer runs a patched keyd through a service override.
 
 The tested setup is GNOME 50 Wayland (Fedora 44). Automatic window restoration
 requires the included GNOME extension. Other desktops need manual pasting.
-The author uses hold-to-talk every day with Claude Code in a terminal. Other
+The author uses hold-to-talk with Claude Code in a terminal. Other
 assistants are not tested one by one. The one requirement is that Shift+Insert
 pastes in the application that you use.
 
