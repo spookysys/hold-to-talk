@@ -7,7 +7,7 @@ milliseconds later. A transducer writes text only for sounds it hears, so it
 does not invent text for silence.
 
 The model takes about 800 MB of RAM and a few seconds to load. The daemon asks
-for the load and frees the model after some idle minutes.
+for the load and frees the model when it is idle; see Config in daemon.py.
 
 The model takes the language as an input, a code such as "en", or "auto" for
 its own guess; it does not report a guess. The user chooses the language. A

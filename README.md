@@ -5,25 +5,72 @@
 **Your voice never leaves your computer.** Recognition runs on your own CPU.
 Nothing is sent to a cloud service, and it works without a network connection.
 
-hold-to-talk provides local speech-to-text and push-to-talk dictation on Linux
-Wayland. Use voice typing in an editor, a browser, a chat window, or a terminal.
-Before pasting, it returns to the window where the hold started.
+hold-to-talk is local speech-to-text and push-to-talk dictation for Linux on
+Wayland. It types into any window that pastes with Shift+Insert: a terminal with
+an AI coding agent such as Claude Code, Codex, OpenCode, or Gemini CLI, an
+editor, a browser, a chat window. It needs no plugin for each application.
+Before it pastes, it returns to the window where the hold started.
+
+The author uses it with Claude Code in a terminal, on GNOME Wayland
+(Fedora 44). German and English are tested. Other applications are not tested
+one by one. The one requirement is that Shift+Insert pastes in your
+application.
+
+The project is named hold-to-talk. The command is `voice`.
 
 Speech recognition runs locally through
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), using
 [Nemotron 3.5 ASR streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b).
-It needs no API key or speech service. German and English have been tested.
+It needs no API key or speech service.
 
 - See a live caption and microphone level while you speak.
 - Keep Super shortcuts: a tap opens the GNOME overview; Super plus another key cancels dictation and keeps the shortcut.
   The text of a canceled dictation goes to the clipboard.
 - Insert only after release. The caption never edits your text.
-- Free the speech model after 30 idle minutes, or sooner when memory pressure swaps it out.
+- Keep the speech model in memory for one hour after the last dictation, then free it.
 
-The tested setup is **GNOME Wayland (Fedora 44)**, with PipeWire, systemd, and
-[keyd](https://github.com/rvaiya/keyd). X11 sessions are not supported.
-Window restoration currently needs the included GNOME 50 extension. Other Wayland
-desktops have no restoration integration yet; text remains available for manual paste.
+## Privacy
+
+- No audio and no text leaves your computer. Recognition needs no network
+  connection; only the installation downloads files.
+- Audio is never stored. It goes from the microphone to the model in memory.
+- Each recognized text goes to the focused application, to the clipboard and
+  the primary selection, and to the systemd journal. `voice history` and
+  `voice log` read the journal. The destination application controls what
+  happens to the text after insertion.
+- To keep the text out of the journal, set `log_text = false` in the
+  [settings](#settings) and run `voice restart`. The journal then records only
+  that a dictation occurred, and how many characters it had.
+- The journal cannot delete the entries of one service. To delete the texts
+  that it holds, delete all archived journal entries of the computer:
+
+  ```sh
+  sudo journalctl --rotate --vacuum-time=1s
+  ```
+
+  This removes the log entries of every service and every user, not only those
+  of hold-to-talk.
+
+## Requirements
+
+- **Tested setup:** Fedora 44 with GNOME 50 on Wayland, PipeWire, and systemd.
+- **Wayland with XWayland.** The caption is an XWayland window. X11 sessions
+  are not supported.
+- **GNOME 50** for window restoration, through the included GNOME Shell
+  extension. Other Wayland desktops have no restoration yet: hold-to-talk does
+  not paste there, and the text stays in the clipboard for a manual paste.
+- **[keyd](https://github.com/rvaiya/keyd)**, running as a system service.
+  Version 2.6.0 is tested.
+- **[uv](https://docs.astral.sh/uv/).** The installer uses it to install the
+  program with Python 3.13. uv downloads that Python if it is absent.
+- **The system Python** (`/usr/bin/python3`) with PyGObject and Tkinter, for
+  the extension setup and the caption.
+- **Memory:** about 800 MB while the model is loaded, and 35 to 45 MB while it
+  is not.
+- **Disk and network:** the installation downloads Python dependencies, the
+  keyd source, and a model archive of about 475 MB. The model takes about
+  650 MB on disk.
+- **Administrator access** for the system part.
 
 ## Use
 
@@ -32,7 +79,7 @@ After installation:
 1. Focus the field where you want the text.
 2. Hold the **left Super key** (usually the Windows key).
 3. Speak when the caption box appears, after about 0.3 seconds.
-4. Release Super. The app restores the original window, then pastes the recognized text.
+4. Release Super. hold-to-talk restores the original window, then pastes the recognized text.
 
 On the first use, and after the model has unloaded, the caption shows a loading
 bar. Speak as usual. The text appears when the model is ready, a few seconds later.
@@ -40,7 +87,7 @@ bar. Speak as usual. The text appears when the model is ready, a few seconds lat
 If you speak more than one language, list them in the [settings](#settings).
 The caption then shows them, with the chosen one marked. While the caption is
 visible, press Space or the arrow keys, still holding Super, to choose another
-language. It applies to what you say next; the text so far stays. Voice
+language. It applies to what you say next; the text so far stays. hold-to-talk
 remembers the choice for the next dictation. Before the caption appears,
 Super+Space still switches the keyboard layout as usual.
 
@@ -62,38 +109,63 @@ terminals use. **The dictated text stays there; the old clipboard is not restore
 
 Use voice input to explain a bug, describe a change, or draft a longer prompt.
 Focus your coding assistant's text field, then hold Super and speak.
-No assistant-specific plugin is required; the application must accept pasting
-with Shift+Insert. Check the recognized text before submitting a prompt,
-especially code identifiers and commands. Individual AI clients have not been
-separately verified.
+Check the recognized text before you submit a prompt, especially code
+identifiers and commands.
 
 See [Voice typing for AI coding assistants on Linux](docs/voice-typing-ai-coding-assistants.md)
 for a complete workflow and example prompts.
 
 ## Install
 
-You need:
+See [Requirements](#requirements) first. The installation has two parts: a
+user part, and a system part that needs administrator access.
 
-- GNOME 50 on Wayland for window restoration, with XWayland for the caption window.
-- System Python with PyGObject, and `gdbus`, for extension setup and communication.
-- systemd and keyd.
-- PipeWire with `pw-record` (Fedora package: `pipewire-utils`).
-- `wl-clipboard`.
-- Tkinter for the system Python (Fedora package: `python3-tkinter`).
-- `git`, `uv`, a C compiler, `make`, `curl`, `patch`, `tar`, `bzip2`, and `sha256sum`.
-- Administrator access for the system helper.
+**Read this before you run the system part.** keyd reads every key that you
+type; that is how it remaps keys. The system installer builds keyd 2.6.0 from
+the upstream source with one patch, [keys/keyd-guard.patch](keys/keyd-guard.patch).
+A systemd override then runs this patched keyd in place of the packaged one.
+The patch adds one command that sends the paste shortcut only while Super is
+not held. Without it, a new hold could begin between an outside check and the
+paste, and the paste would arrive with Super held. The patch is short; read it
+before you trust it. `keys/build-keyd.sh` checks the source archive against a
+fixed checksum. The packaged keyd and your key mappings stay in place.
 
-Installation downloads Python dependencies, keyd source, and about 650 MB of
-model files. Recognition needs no network connection after installation.
+### 1. Install the packages
 
-### 1. Get the source
+The installers need `pw-record`, `wl-copy`, `gdbus`, `git`, `uv`, a C compiler,
+`make`, `curl`, `patch`, `tar`, `bzip2`, and `sha256sum`, and the system Python
+with PyGObject and Tkinter. On Fedora:
+
+```sh
+sudo dnf install git uv gcc make curl patch tar bzip2 pipewire-utils wl-clipboard python3-gobject python3-tkinter
+```
+
+### 2. Install keyd
+
+The installer does not install keyd itself. It needs the keyd service and the
+`keyd` group that a keyd installation provides.
+
+keyd is not in Fedora's own repositories. The keyd project names a
+[COPR repository](https://copr.fedorainfracloud.org/coprs/alternateved/keyd/)
+that a volunteer maintains:
+
+```sh
+sudo dnf copr enable alternateved/keyd
+sudo dnf install keyd
+sudo systemctl enable --now keyd
+```
+
+On other distributions, use the distribution's package or build keyd from
+source, as the [keyd README](https://github.com/rvaiya/keyd#installation) describes.
+
+### 3. Get the source
 
 ```sh
 git clone https://github.com/spookysys/hold-to-talk.git
 cd hold-to-talk
 ```
 
-### 2. Check the keyd configuration
+### 4. Check the keyd configuration
 
 The left Super key must activate an `overlay` layer. Add these entries to your
 keyboard's existing file under `/etc/keyd/`:
@@ -109,13 +181,13 @@ leftmeta = overload(overlay, leftmeta)
 ```
 
 Merge the entries with existing sections rather than replacing your key mappings.
-`:M` preserves Super in shortcuts. The tap timeout must match `hold_ms` in
-[Settings](#settings).
+`:M` preserves Super in shortcuts. The tap timeout must be 300: the installer
+accepts no other value, and hold-to-talk waits the same 0.3 seconds.
 
 If no keyd configuration exists, the system installer creates a default file.
 If an existing configuration lacks these entries, it stops and prints what to add.
 
-### 3. Install both parts
+### 5. Install both parts
 
 Run the user installer as your normal user, then the system installer as root:
 
@@ -128,19 +200,23 @@ voice status
 If `pkexec` is unavailable, use `sudo ./install-system.sh "$(id -un)"`.
 The `voice` command is installed in `~/.local/bin`; include that directory in your `PATH`.
 
-The user installer installs the program, model, and window-restoration extension.
+The user installer builds the key helper and the patched keyd, and installs
+the program and the model. It also installs and enables the GNOME Shell
+extension that restores the window; you do not enable it yourself.
 It enables `voice.service`, which starts automatically when you log in.
 After the first extension installation or an extension update, log out and back in.
-The installer leaves an existing voice process running until that login.
+The installer leaves a running daemon in place until that login.
 Otherwise, it restarts the service immediately.
 
-The system installer installs `voice-keys` and a patched keyd binary.
-A systemd override selects this binary and restarts keyd. The distribution's
-binary and your key mappings remain in place.
-
-The patch checks the hold inside keyd before injecting the paste shortcut.
-It prevents a new hold between an external check and key injection.
+The system installer installs the key helper `voice-keys` and the patched keyd,
+adds the systemd override, and restarts keyd.
 See [the key helper design](keys/README.md) for details and tests.
+
+### 6. Test it
+
+Open a text editor and click in the text. Hold the left Super key, say a
+sentence, and release the key. The caption shows a loading bar the first time.
+Your sentence appears in the editor a few seconds later.
 
 ## Update or restart
 
@@ -152,7 +228,7 @@ git pull --ff-only
 pkexec ./install-system.sh "$(id -un)"
 ```
 
-Update both parts together: the daemon and helper use the same paste protocol.
+Update both parts together: the daemon and the key helper use the same paste protocol.
 The installers restart affected services, except when the GNOME extension needs
 a new login. The user installer prints that requirement.
 
@@ -183,35 +259,58 @@ Run `voice` without arguments to list the commands.
 ## Settings
 
 Create `~/.config/voice/config.toml` to override the defaults. All settings are optional.
-Restart voice after editing the file.
+Run `voice restart` after you edit the file.
 
 ```toml
 languages = ["auto"]       # for example ["en", "de", "nb", "auto"]
 threads = 2
-idle_minutes = 30
-hold_ms = 300              # must match keyd's overload_tap_timeout
+keep_minutes = 60
+idle_minutes = 60
+log_text = true
 ```
 
 `languages` lists the languages to choose from during a dictation. Codes are two
 letters, such as "de", "en", or "nb" for Norwegian Bokmål. "auto" lets the model
-guess; it can guess wrong, for example Swedish for Norwegian, and voice cannot
-show its guess. The [model card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
+guess; it can guess wrong, for example Swedish for Norwegian, and hold-to-talk
+cannot show its guess. The [model card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
 lists the languages and their accuracy. The first entry applies until you
 choose another one.
 Increasing the thread count is not necessarily faster on a small CPU.
 
-## Privacy and limitations
+`keep_minutes` and `idle_minutes` decide when the model leaves memory. Both
+count from the last dictation.
 
-Audio is processed locally. Recognized text goes to your focused application,
-the clipboard, and the local systemd journal. `voice log` displays that journal.
-The destination application controls what happens to text after insertion.
+- For `keep_minutes`, the model stays loaded, also when the kernel moves it to swap.
+- After `keep_minutes`, hold-to-talk frees the model when 128 MB or more of the
+  daemon is in swap.
+- After `idle_minutes`, hold-to-talk frees the model in every case.
 
-The app remembers the window when the daemon receives key-down. Before each
+With the defaults, the two times are equal: the model stays for one hour, and
+then it is freed. To keep the model longer while memory is free, raise
+`idle_minutes`. A `keep_minutes` value above `idle_minutes` has no effect.
+
+On a computer with little memory, the kernel can move the idle model to swap
+within seconds. The model stays loaded, and `voice status` shows how much of
+it is in swap. The text of the next dictation can then come later than usual,
+while the kernel brings the model back. With compressed swap (zram), that is
+faster than a new load from disk. After the model is freed, the next dictation
+shows the loading bar, and its text follows a few seconds later.
+
+`log_text = false` keeps the recognized text out of the journal; see
+[Privacy](#privacy). `voice history` then has no new texts to show.
+
+The hold time before a dictation starts is not a setting that you can change.
+It must equal keyd's `overload_tap_timeout`, and the system installer accepts
+only 300 milliseconds there.
+
+## Limitations
+
+hold-to-talk remembers the window when the daemon receives key-down. Before each
 paste, the extension activates that window and confirms its focus. This is a
 best-effort check: another focus change after confirmation can still redirect
 paste. It does not remember a browser tab, document, or field within the window.
 
-If the window has closed or the extension is unavailable, voice does not paste
+If the window has closed or the extension is unavailable, hold-to-talk does not paste
 anywhere else. The text remains in the clipboard, and the caption says why for
 5 seconds. A later dictation or copy can replace that clipboard text.
 
@@ -219,10 +318,11 @@ Paste requests run in sequence, with at least one second between them.
 Applications do not confirm text delivery; a stalled application can still read a later clipboard value.
 See [open issues and outstanding hardware checks](ISSUES.md).
 
-Earlier measurements on an Intel i3-1215U with 8 GB RAM showed about 35 to 45 MB
-of daemon memory while unloaded, and about 730 MB while the model is loaded.
-Idle CPU use was 0%, with insertion usually 0.4 to 0.6 seconds after release.
-These are reference measurements, not guarantees for the latest build or other computers.
+Measurements on an Intel i3-1215U with 8 GB RAM, from November 2026: the daemon
+uses 35 to 45 MB while the model is not loaded, and about 800 MB while it is
+loaded (822 MB on 2026-11-30, with the part in swap included). Idle CPU use is
+0%, and the text is usually inserted 0.4 to 0.6 seconds after the release.
+Other computers give other numbers.
 
 ## Troubleshooting
 
@@ -231,7 +331,7 @@ These are reference measurements, not guarantees for the latest build or other c
 - **The caption says "log out and back in to restore windows":** GNOME Shell loads a new or updated extension only at login. `voice status` also reports it.
 - **The caption says "window changed":** the original window closed or did not take the focus. Paste the text from the clipboard.
 - **A dictation is missing or appears twice:** run `voice history` to see your last dictations.
-- **The caption works but paste fails:** install both parts again and check the log for helper errors.
+- **The caption works but paste fails:** install both parts again and check the log for key helper errors.
 - **`voice` is not found:** check that `~/.local/bin` is in your `PATH`.
 
 ## How it works
@@ -240,14 +340,15 @@ These are reference measurements, not guarantees for the latest build or other c
 keyboard -> keyd -> voice-keys -> voice -> clipboard + Shift+Insert
 ```
 
-keyd handles the keyboard. The system helper reports holds, releases, and
-cancellation events to the session process. The session process streams microphone
-audio to the local model and displays captions in a separate process.
+keyd handles the keyboard. The key helper `voice-keys` is a system service. It
+reports holds, releases, and cancellation events to the daemon. The daemon is
+the user service `voice.service`. It streams microphone audio to the local
+model and displays captions in a separate process.
 
-The session process has no access to input devices or `/dev/uinput`.
-The daemon uses a GNOME Shell extension to restore the original window.
+The daemon has no access to input devices or `/dev/uinput`.
+It uses a GNOME Shell extension to restore the original window.
 The extension exposes opaque window tokens, not titles or field contents.
-The helper requests the guarded paste through keyd after release.
+The key helper requests the guarded paste through keyd after release.
 See [window restoration](docs/focus-safe-insertion.md) for its remaining race.
 
 ## Development
@@ -281,8 +382,20 @@ sudo rm /usr/local/libexec/voice-keys /etc/systemd/system/voice-keys@.socket /et
 sudo rm /etc/systemd/system/keyd.service.d/voice.conf
 sudo systemctl daemon-reload
 sudo systemctl restart keyd
-sudo rm /usr/local/libexec/voice-keyd /usr/local/share/voice/keyd.LICENSE
+sudo rm /usr/local/libexec/voice-keyd
+sudo rm -r /usr/local/share/voice
 ```
+
+These commands restore the packaged keyd. Some data stays until you remove it:
+
+```sh
+rm -r ~/.config/voice        # your settings, if you made any
+rm -r ~/.local/state/voice   # the language that you chose last
+```
+
+The clone holds the build results in `build/` and `keys/voice-keys`; delete
+them, or delete the clone. The journal still holds the recognized texts;
+[Privacy](#privacy) says how to delete them.
 
 If `/etc/keyd/default.conf` starts with `# Written by hold-to-talk`, remove
 that generated file and run `sudo keyd reload`. Keep any configuration you maintained yourself.

@@ -1,8 +1,8 @@
-"""voice: hold the launch key and speak; the text goes into the focused field.
+"""voice: hold the left Super key and speak; the text goes into the focused field.
 
 Commands:
-    voice start      start listening to the launch key
-    voice stop       stop listening to the launch key
+    voice start      start listening to the Super key
+    voice stop       stop listening to the Super key
     voice restart    restart, for example after a change of the settings
     voice unload     free the model now, instead of after the idle minutes
     voice status     running or not, model loaded or not, memory in use
@@ -114,6 +114,12 @@ def history(count: int) -> int:
     import json
     import time
 
+    from .daemon import CONFIG, Config
+
+    if not Config.load().log_text:
+        # Texts from before the setting changed can still be in the journal.
+        print(f"voice: the text log is off (log_text = false in {CONFIG}); "
+              "new dictations are not recorded\n")
     result = subprocess.run(
         ["journalctl", "--user", "-u", SERVICE, "-g", f"^{HEARD}", "-n", str(count),
          "-o", "json", "--output-fields=MESSAGE", "--no-pager", "-q"],

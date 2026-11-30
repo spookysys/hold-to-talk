@@ -1,7 +1,7 @@
 [project]
 name = "voice"
 version = "0.1.0"
-description = "Hold the launch key and speak; the text goes into the focused field."
+description = "Hold the left Super key and speak; the text goes into the focused field."
 requires-python = ">=3.13"
 license = "MIT"
 dependencies = [

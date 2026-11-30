@@ -1,5 +1,5 @@
 [Unit]
-Description=voice key helper: reports holds of the launch key to user %i
+Description=voice key helper: reports holds of the left Super key to user %i
 Requires=voice-keys@%i.socket keyd.service
 After=keyd.service
 

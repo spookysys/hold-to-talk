@@ -1,13 +1,13 @@
 # Key helper
 
-The session process cannot read input devices or inject keys. The helper reports
+The daemon cannot read input devices or inject keys. The key helper `voice-keys` reports
 `down`, `key`, and `up`. A `paste` request receives `pasted`, `held`, or `failed`.
 `pasted` confirms keyd command completion, not delivery to the application.
 
-A `select` request during a hold binds Space, Left, and Right in the launch
+A `select` request during a hold binds Space, Left, and Right in the Super
 key's layer with `keyd bind`. The keys then activate a layer instead of sending
-a key: Space and Right activate keyd's `meta` layer, which the launch key holds
-already, and Left activates the launch key's layer once more. `keyd listen`
+a key: Space and Right activate keyd's `meta` layer, which the Super key holds
+already, and Left activates the Super key's layer once more. `keyd listen`
 reports these as `+meta` and as a second `+overlay`, and the helper reports
 `next` and `previous`. No application receives the keys. Before the request,
 Super+Space and the arrows reach the desktop as usual.
@@ -33,7 +33,8 @@ The guard test captures generated keys in memory; it does not use input devices.
 
 The system install places this binary at `/usr/local/libexec/voice-keyd`.
 `keyd-voice.conf` selects it for the existing keyd service. The distribution's
-binary remains installed. The source license is installed beside voice's data.
+binary remains installed. The source license is installed at
+`/usr/local/share/voice/keyd.LICENSE`.
 The main README contains the uninstall steps that restore the distribution's
 keyd service command.
 

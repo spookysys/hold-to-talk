@@ -5,7 +5,7 @@
 The daemon captures a window token when it receives Super key-down. Capture
 runs in a worker. The GNOME extension uses a bounded focus history to resolve
 the window at that timestamp, even if focus changes before the worker runs.
-The timestamp follows helper delivery; it is not the physical key's timestamp.
+The timestamp follows key helper delivery; it is not the physical key's timestamp.
 
 Each dictation retains its token through recognition and deferred output.
 The output worker prepares the clipboard. The extension then activates the
@@ -17,7 +17,7 @@ The extension identifies windows without reading their titles or contents.
 Tokens include an extension-session identifier. Closed windows and tokens from
 a previous extension session cannot select another window.
 
-When restoration fails, voice never pastes into another window. Text stays in
+When restoration fails, hold-to-talk never pastes into another window. Text stays in
 the clipboard until another copy or dictation replaces it. The caption shows the
 reason for 5 seconds: "window changed", or, when GNOME Shell has not loaded the
 extension, "log out and back in". A new login is required after installing or
@@ -25,18 +25,20 @@ updating the extension; `voice status` reports a missing one.
 
 ## Remaining limitation
 
-The user selected best-effort restoration after reviewing the race below.
+Restoration is best effort.
 Another application can take focus after confirmation but before key delivery.
 Restoration reduces this problem; it does not provide atomic delivery.
+The design accepts the race that the sections below describe, because no
+supported GNOME operation that removes it was found.
 The original browser tab, document, and field are not retained separately.
 
-The launch key retains its existing handling. Nothing is pasted before release.
+The Super key retains its existing handling. Nothing is pasted before release.
 The integration currently targets GNOME 50. Other desktops need their own
 restoration integration; unavailable integration leaves text for manual paste.
 
 ## Evidence
 
-The installed desktop reports GNOME Shell 50.6 and Mutter 50.6 on Fedora 44.
+The test desktop is GNOME Shell 50.6 and Mutter 50.6 on Fedora 44.
 The following findings come from source inspection, not a desktop race test.
 
 - The output worker sets both clipboard selections, then requests Shift+Insert.
@@ -77,14 +79,14 @@ plan. This investigation does not establish that such a change is impossible.
 
 Firefox's ATK adapter exposes targeted editable text operations.
 However, [Mozilla bug 2087495](https://bugzilla.mozilla.org/show_bug.cgi?id=2087495)
-reports that these operations returned success without editing text.
-The report marks the fix for Firefox 161. Do not infer that an installed
+reports that these operations did nothing. On 2026-11-30, the bug was resolved
+as fixed, with Firefox 161 as its target. Do not infer that an installed
 release contains the fix without checking its version and behavior.
 
 The [current adapter source](https://github.com/mozilla-firefox/firefox/blob/main/accessible/atk/nsMaiInterfaceEditableText.cpp)
 passes insertion to the selected accessible object's `InsertText` method.
 This is a candidate for testing, not a verified delivery guarantee.
-The installed Firefox version and a disposable-field test remain necessary.
+A check of the Firefox version in use and a disposable-field test remain necessary.
 
 ## Checks before delivery
 

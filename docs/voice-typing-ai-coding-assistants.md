@@ -15,14 +15,14 @@ It does not require an integration with a particular AI assistant.
 ## Set up voice input
 
 Follow the [installation guide](../README.md#install). It lists the dependencies,
-key mapping, and two installation commands. Read the system-install section:
-it installs a patched keyd binary through a service override.
+key mapping, and two installation commands. Read its first paragraphs:
+the system installer runs a patched keyd through a service override.
 
 The tested setup is GNOME 50 Wayland (Fedora 44). Automatic window restoration
 requires the included GNOME extension. Other desktops need manual pasting.
-Your target application must accept
-clipboard pasting with Shift+Insert. Individual AI clients have not been separately
-verified, so check the text field you intend to use.
+The author uses hold-to-talk every day with Claude Code in a terminal. Other
+assistants are not tested one by one. The one requirement is that Shift+Insert
+pastes in the application that you use.
 
 After installation, check the service:
 
@@ -36,7 +36,7 @@ appears when the model is ready, a few seconds later.
 ## Dictate a prompt
 
 Open a new prompt in your coding assistant. Hold the left Super key and speak,
-then release it. The app restores the original window before requesting paste.
+then release it. hold-to-talk restores the original window before requesting paste.
 
 For example:
 
@@ -44,7 +44,7 @@ For example:
 > Explain any problems before changing the code.
 
 The caption shows the recognized words while you speak. Nothing is inserted
-into the prompt until release. The app pastes text; it does not press Enter
+into the prompt until release. hold-to-talk pastes text; it does not press Enter
 or submit the prompt for you.
 
 Read the result before sending. Correct names, paths, and code identifiers with
@@ -75,25 +75,21 @@ Changing tabs or fields within the same window is not detected.
 
 The dictated text stays in the clipboard and primary selection. The previous
 clipboard is not restored. Recognized text also appears in the local systemd
-journal. Local recognition does not change the privacy policy of the AI assistant
+journal, unless you turn that off; see [Privacy](../README.md#privacy).
+Local recognition does not change the privacy policy of the AI assistant
 where you submit the prompt.
 
 ## If it does not paste
 
-Run `voice status` and inspect `voice log`. The log includes recognized text.
+Run `voice status` and inspect `voice log`. The log includes recognized text
+unless `log_text` is off.
 Check the same clipboard shortcut in a normal text editor. If it works there
 but not in the assistant, investigate that application's paste behavior.
 
-The model unloads after an idle period. The next dictation loads it again, and
+The model is freed after an idle time. The next dictation loads it again, and
 its text appears a few seconds later. The [README](../README.md#settings)
 explains the settings, service commands, and update procedure.
 
 Applications do not confirm paste delivery. A stalled application can read a later
 clipboard value. See [known limitations](../ISSUES.md) before relying on unattended
 input.
-
-## Show the workflow
-
-A short recording can show the held key, live caption, release, and inserted prompt.
-The [demo recording checklist](demo-recording.md) uses an example prompt and keeps
-the actual recognition result visible. A recording has not been added yet.

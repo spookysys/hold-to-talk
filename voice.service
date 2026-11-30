@@ -1,5 +1,5 @@
 [Unit]
-Description=voice: hold the launch key and speak
+Description=voice: hold the left Super key and speak
 After=graphical-session.target
 PartOf=graphical-session.target
 

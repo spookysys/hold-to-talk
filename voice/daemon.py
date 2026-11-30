@@ -36,8 +36,10 @@ LANGUAGE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) 
 # The microphone records this long after the release. People release the key
 # on their last syllable, and pw-record loses up to 0.1 s when it stops.
 AFTER_S = 0.3
+# After the keep period (Config.keep_minutes), look this often at how much of
+# the idle model is in swap. Once it is this much, free the model for the
+# other programs.
 SWAP_CHECK_S = 30.0
-# Once this much of an idle model is in swap, free it for the other programs.
 MAX_IDLE_SWAP_KB = 128 * 1024
 MODEL = "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"
 
@@ -50,7 +52,15 @@ class Config:
     # A code such as "de" or "en", or "auto" for the model's own guess.
     languages: list[str] = field(default_factory=lambda: ["auto"])
     hold_ms: int = 300           # must match overload_tap_timeout in keyd
-    idle_minutes: float = 30     # then the model is freed
+    # The model stays for keep_minutes after the last dictation, also when the
+    # kernel moves it to swap. Compressed swap comes back faster than a load
+    # from disk, and with little memory the kernel swaps an idle model within
+    # seconds. After that time, a model in swap is freed. After idle_minutes
+    # the model is freed in every case, so a keep time longer than the idle
+    # time has no effect.
+    keep_minutes: float = 60
+    idle_minutes: float = 60
+    log_text: bool = True        # log each recognized text, for `voice history`
     socket: str = "/run/voice-keys.sock"
 
     @classmethod
@@ -577,7 +587,10 @@ class Daemon:
         if not result.text:
             log("heard nothing, so nothing is written")
         else:
-            log(f"heard: {result.text}")      # `voice history` reads this line
+            if self.config.log_text:
+                log(f"heard: {result.text}")      # `voice history` reads this line
+            else:
+                log(f"heard {len(result.text)} characters; log_text is off")
             self.waiting.append(PendingText(result.text, destination, paste))
             if self.hold.state != H.IDLE:
                 log("the text waits for the release")
@@ -624,7 +637,9 @@ class Daemon:
             now = time.monotonic()
             self.unload_at = now + (0 if self.unload_requested else self.config.idle_minutes * 60)
             if self.model == "loaded":
-                self.swap_check_at = now + SWAP_CHECK_S
+                # The swap rule waits for the keep period. `voice unload` and
+                # the idle time free the model before that; see Config.
+                self.swap_check_at = now + self.config.keep_minutes * 60
 
 
 def main() -> int:

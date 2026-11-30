@@ -491,6 +491,26 @@ def test_swapped_idle_model_is_freed_and_unloaded_sleeps_forever(daemon, monkeyp
     daemon.keys = None
 
 
+def test_a_swapped_model_stays_for_the_keep_period(daemon, monkeypatch):
+    # With little memory the kernel swaps the idle model within seconds.
+    monkeypatch.setattr(D, "swapped_kb", lambda: D.MAX_IDLE_SWAP_KB)
+    daemon.config.keep_minutes, daemon.config.idle_minutes = 60, 120
+    daemon._schedule_unload()
+    now = time.monotonic()
+    keep = daemon.config.keep_minutes * 60
+    assert now + keep - 5 < daemon.swap_check_at <= now + keep
+    assert daemon.swap_check_at < daemon.unload_at
+    daemon._check_swap(daemon.swap_check_at)        # the keep period is over
+    assert daemon.model == "unloaded"
+
+
+def test_the_default_times_keep_the_model_for_an_hour(daemon):
+    config = D.Config()
+    assert config.keep_minutes == config.idle_minutes == 60
+    daemon._schedule_unload()
+    assert daemon.unload_at <= daemon.swap_check_at  # the idle time frees it first
+
+
 def test_a_swapped_model_still_takes_the_dictation(daemon, monkeypatch):
     monkeypatch.setattr(D, "swapped_kb", lambda: D.MAX_IDLE_SWAP_KB)
     dictate(daemon)
@@ -525,10 +545,11 @@ def test_status_reports_swapped_memory_and_unload_waits(monkeypatch, tmp_path, c
     assert "voice: model freed" in capsys.readouterr().out
 
 
-def test_history_lists_the_last_dictations_newest_last(monkeypatch, capsys):
+def test_history_lists_the_last_dictations_newest_last(monkeypatch, capsys, tmp_path):
     import json
     import voice.__main__ as cli
 
+    monkeypatch.setattr(D, "CONFIG", tmp_path / "config.toml")     # no file: the defaults
     entries = [(2_000_000_000_000_000, "voice: heard: second"),
                (1_000_000_000_000_000, "voice: heard: first")]   # journalctl gives these newest first
     out = "\n".join(json.dumps({"__REALTIME_TIMESTAMP": str(t), "MESSAGE": m}) for t, m in entries)
@@ -543,8 +564,39 @@ def test_history_lists_the_last_dictations_newest_last(monkeypatch, capsys):
 
     out = ""
     cli.main(["voice", "history"])
-    assert "no dictations" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "no dictations" in printed
+    assert "text log is off" not in printed
     assert calls[1][calls[1].index("-n") + 1] == "10"
+
+
+def test_history_says_that_the_text_log_is_off(monkeypatch, capsys, tmp_path):
+    import json
+    import voice.__main__ as cli
+
+    monkeypatch.setattr(D, "CONFIG", tmp_path / "config.toml")
+    D.CONFIG.write_text("log_text = false\n")
+    out = json.dumps({"__REALTIME_TIMESTAMP": "1000000000000000",
+                      "MESSAGE": "voice: heard: from before"})
+    monkeypatch.setattr(cli.subprocess, "run", lambda args, **kw: type("R", (), {"stdout": out})())
+    assert cli.main(["voice", "history"]) == 0
+    printed = capsys.readouterr().out
+    assert "the text log is off" in printed
+    assert "from before" in printed                 # the journal keeps the older texts
+
+
+def test_the_text_log_can_be_turned_off(daemon, capsys):
+    daemon._text(Result(-1, "logged words", final=True))
+    settle(daemon)
+    assert "voice: heard: logged words" in capsys.readouterr().out
+    daemon.config.log_text = False
+    daemon._text(Result(0, "private words", final=True))
+    settle(daemon)
+    printed = capsys.readouterr().out
+    assert "private words" not in printed
+    assert "heard 13 characters" in printed
+    assert "voice: heard: " not in printed          # nothing for `voice history` to match
+    assert daemon.written == ["logged words", "private words"]
 
 
 @pytest.mark.parametrize("result", ["changed", "not-loaded", "failed"])
